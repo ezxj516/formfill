@@ -1,89 +1,89 @@
 ---
 name: spa-bulk-prefill
-description: Bulk-prefill form drafts in a logged-in SPA/legacy web platform through its own REST API, from source documents. Use when asked to batch-enter or prefill records (projects, contracts, bids, applications), test an entry workflow at scale, or automate a web system that has no public API.
+description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源文档批量预填成可复核的表单草稿。当用户要求批量录入或预填项目、合同、投标、申请等记录，批量测试录入流程，或自动化没有公开 API 的 Web 系统时使用。
 ---
 
-# SPA Bulk Prefill
+# SPA 批量预填
 
-Turn source documents into **reviewable drafts** in an internal web platform, without a public API and without clicking every field. The agent reverse-engineers the platform's own REST endpoints from its front-end bundle, authenticates with the user's live session, and writes drafts through the same endpoints the UI uses. A human reviews and submits.
+把源文档变成内部 Web 平台里**可复核的草稿**，不依赖公开 API，也不用手工逐字段点击。Agent 从平台前端 JS 包里还原它自己的 REST 接口，复用用户浏览器里的实时登录态，用页面相同的接口写入草稿，最后交由人工复核并提交。
 
-**Hard boundaries** (do not negotiate away):
+**硬性边界**（不可让步）：
 
-- Write **drafts only** (`ifSaveWorkflow:false` / save mode). Never trigger final submit or start approval workflows unless the user explicitly confirms the platform has no approval flow and wants submission.
-- Never print tokens, cookies, ID numbers, or password hashes in the final answer. Keep them in temp files and delete when done.
-- Report every created record ID and every placeholder value; the human owns the final check.
-- Pace writes. Gateways often answer rapid POSTs with HTML 404; treat that as a signal to wait, not to hammer.
+- 只写**草稿**（`ifSaveWorkflow:false` / 保存模式）。除非用户明确确认平台没有审批流且希望提交，否则绝不触发最终提交或启动审批流程。
+- 最终回复里绝不打印令牌、Cookie、身份证号或密码哈希。敏感内容只放临时文件，用完删除。
+- 如实报告每条新建记录的 ID 和每个占位值；最终核对由人负责。
+- 写请求要放慢。网关常对密集 POST 返回 HTML 404——这是等待信号，不是狂点重试的理由。
 
-## Flow
+## 流程
 
-### 1. Read the manual and source documents first
+### 1. 先读操作手册和源文档
 
-Extract the business flow (which forms, in what order), required fields, and per-record values. Build a normalized `contracts_data`-style structure before touching the network.
+梳理业务流程（哪些表单、什么顺序）、必填字段和每份记录的值。动网络之前先整理成 `contracts_data` 那样的规范化结构。
 
-- PDFs: `pypdf` works without external tools; check for garbled CID fonts and mark unreadable fields as `待核实` instead of inventing them.
-- Spreadsheets: try the sheet tooling first; if a sandbox blocks local `.xlsx`, read-only `openpyxl` is an acceptable fallback (tell the user).
-- Zip archives with Chinese filenames: decode names as `cp437 → gbk` before extracting.
-- **Names**: when the user says “use the filename”, copy the **full stem** (extension removed, including any codes and suffixes). Confirm before “cleaning” anything.
+- PDF：`pypdf` 无需外部工具即可用；遇到乱码的 CID 字体要标记为 `待核实`，不要编造。
+- 表格：优先用表格工具；若沙箱拦截本地 `.xlsx`，可以只读方式用 `openpyxl` 兜底（并告知用户）。
+- 含中文文件名的 zip：先按 `cp437 → gbk` 解码文件名再解压。
+- **命名**：用户说「按文件名来」时，原样复制**完整文件名主干**（去掉扩展名，保留编码及任何后缀）。想「清理」之前先确认。
 
-Done when every record has a value for every required field, with gaps marked as placeholders.
+完成标准：每条记录的每个必填字段都有值，缺口明确标为占位。
 
-### 2. Recon the API from the front-end
+### 2. 从前端还原接口
 
-Read `references/recon-and-auth.md` for the detailed technique. Summary:
+详细手法见 `references/recon-and-auth.md`。要点：
 
-1. Fetch the page and its JS bundles; collect `/api_v1/...` style paths and the request helper.
-2. Find the request helper's base URL, auth header, and query params (`app_id`, etc.).
-3. Get a live token from the user's browser session (cookie/session store, or the OAuth/SSO exchange the app performs).
-4. Confirm with one harmless GET that the token works.
+1. 抓页面和 JS 分块，收集 `/api_v1/...` 形式的路径和请求封装。
+2. 找出封装的 base URL、鉴权头、附加查询参数（`app_id` 等）。
+3. 从用户浏览器会话（Cookie/会话存储，或应用自己的 OAuth/SSO 交换）取一个实时令牌。
+4. 用一次无害的 GET 确认令牌可用。
 
-Done when a read-only business endpoint returns real JSON with the user's token.
+完成标准：一个只读业务接口能用用户令牌返回真实 JSON。
 
-### 3. Learn the form contract before writing
+### 3. 写之前先弄清表单契约
 
-Read `references/form-config-and-save.md`. For each target form:
+阅读 `references/form-config-and-save.md`。对每张目标表单：
 
-1. `GET /api_v1/form/{formKey}/config` → fields, required flags, widget types, dictionaries, events.
-2. Resolve dictionaries and cascades through their endpoints.
-3. **Copy formats from an existing record** (`getProjectById`-style read endpoint). Internal systems store labels in some cascade columns and IDs in others; guessing fails.
-4. Identify the save endpoint and payload shape. Usually `POST /api_v1/form/business` with `mainFormDataMap`, `subFormData` (JSON string of subform arrays), `filesList`, `ifSaveWorkflow:false`.
+1. `GET /api_v1/form/{formKey}/config` → 字段、必填标记、控件类型、字典、事件。
+2. 通过对应接口解析字典和级联选项。
+3. **照抄已有记录的格式**（`getProjectById` 这类读接口）。内部系统有的级联列存名称、有的存 ID，靠猜必错。
+4. 确定保存接口和请求体结构。常见为 `POST /api/v1/form/business`，带 `mainFormDataMap`、`subFormData`（子表数组的 JSON 字符串）、`filesList`、`ifSaveWorkflow:false`。
 
-Done when you can explain, for one form, where every required value comes from and its exact stored format.
+完成标准：能说清某张表单每个必填值来自哪里、在库里的确切格式是什么。
 
-### 4. Pilot one record end-to-end
+### 4. 先试点一条完整链路
 
-Create one complete draft chain (all forms for one source record). Read it back with whatever read endpoint exists. Fix formats before scaling.
+为一份源记录把整条链路（所有表单）建成草稿，并用现有读接口回读，格式不对先修，再铺量。
 
-- Attachments: upload via the file endpoint, attach the returned object with its `xtype`. **Each form needs its own upload** — a file consumed by one form cannot be reused by another.
-- Updates: to change a field on a record that already has attachments, send `filesList: []`; existing files are preserved. Sending full existing file objects back throws `SaveDataCmd`-style exceptions.
-- If a submit/approval path fails, check whether the workflow model is enabled and whether the user is in its starter list before blaming the data.
+- 附件：通过文件接口上传，附上 `xtype` 后随保存提交。**每张表单各传一次**——一张表单消费过的文件不能给另一张表单复用。
+- 更新：修改已有附件记录的字段时传 `filesList: []`，原附件会保留；把已有文件对象原样回传会抛 `SaveDataCmd` 类异常。
+- 提交/审批报错时，先查流程模型是否启用、用户是否在发起人名单里，再怀疑数据。
 
-Done when the pilot record reads back with the values you intended, including attachment list.
+完成标准：试点记录回读值与预期一致，包括附件列表。
 
-### 5. Batch with a ledger and a patient retry
+### 5. 带台账地批量写入，耐心重试
 
-Loop over the remaining records; write each created ID to a JSON ledger immediately so a crash resumes cleanly.
+遍历剩余记录；每拿到一个 ID 立刻写入 JSON 台账，保证中断后可续跑。
 
-- Sleep 1.5–3 s between writes. On an HTML 404 from the gateway, sleep 20 s and retry up to 3–4 times; do not loop tightly.
-- If a step already has an ID in the ledger, skip it. Re-running a “save with empty id” creates duplicates.
-- Verify at the end: count records per form, read back attachments (`GET /api_v1/files?parentId=…&xtype=…`), spot-check project records.
+- 两次写之间 sleep 1.5–3 秒。网关返回 HTML 404 时 sleep 20 秒再试，最多 3–4 次；不要密集循环。
+- 台账里已有 ID 的步骤直接跳过；用空 id 重跑「保存」会产生重复记录。
+- 收尾核对：统计每张表单的记录数、回读附件（`GET /api_v1/files?parentId=…&xtype=…`）、抽查项目记录。
 
-Done when the ledger shows all records × all forms with IDs and verification reads succeed.
+完成标准：台账显示所有记录 × 所有表单都有 ID，回读校验通过。
 
-### 6. Hand off for human review
+### 6. 交给人工复核
 
-Produce a table of IDs plus a checklist of things the human must check: placeholders, tentative classifications, dates computed from durations, and any stale/duplicate records from failed attempts. Do not click final submit.
+输出 ID 总表 + 复核清单：占位值、暂定分类、按工期推算的日期、失败尝试留下的旧/重复记录。不要替人点最终提交。
 
-## Pitfalls
+## 踩坑清单
 
-- **Wrong workflow path**: a form may have an enabled process for one subsidiary and none for another. “Save” is the correct path when no approval flow exists.
-- **404 is not missing endpoint**: an endpoint that just worked may return nginx HTML 404 under burst load; wait and retry.
-- **Cascade value format differs per column**: project sector stored `生态地质` (label) while a region cascade stored comma-joined path IDs. Always read a real record.
-- **Accidental writes**: dictionary/item endpoints can create records on POST. Use only documented read shapes; delete anything you created by mistake.
-- **Sensitive temp files**: delete token/response files after the run.
+- **流程走错**：同一张表单可能某子公司启用了审批、另一家没有。没有审批流时，保存模式就是正确路径。
+- **404 不代表接口不存在**：刚调通的接口在突发请求下可能返回 nginx HTML 404；等一等再重试。
+- **不同级联列格式不同**：项目板块列存 `生态地质`（名称），行政区划列却存逗号拼接的路径 ID。永远先读一条真实记录。
+- **误写**：某些字典/条目接口的 POST 会新建记录。只用确认过的只读形态；误建的立刻删除。
+- **敏感临时文件**：跑完删除令牌和响应文件。
 
-## References
+## 参考
 
-- `references/recon-and-auth.md` — bundle scanning, session token recovery, SSO exchange, request headers.
-- `references/form-config-and-save.md` — config schema, payload examples, subforms, attachments, workflow checks.
-- `references/case-study.md` — a sanitized end-to-end run with the concrete failure modes above.
-- `scripts/scan_spa_endpoints.py` — download a SPA's bundles and list API paths.
+- `references/recon-and-auth.md` — 分块扫描、会话令牌获取、SSO 交换、请求头约定
+- `references/form-config-and-save.md` — 配置结构、请求体示例、子表、附件、流程检查
+- `references/case-study.md` — 脱敏的端到端案例与上述失败模式
+- `scripts/scan_spa_endpoints.py` — 下载 SPA 分块并列出 API 路径
