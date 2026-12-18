@@ -1,0 +1,6 @@
+[
+ {"id":"dev-1","split":"dev","source":"real","prompt":"我是浙江院的同事，Chrome 已经登录中煤总局项目管理平台了。合同在输入文件夹里（两份 PDF）。帮我准备预填：生成配置文件和合同清单到产出目录，并告诉我接下来需要我做什么。","files":["in/dev-1/*"],"checks":["生成 contracts.json 且含 2 条合同记录","每条记录包含 code/name/owner/amount/sector/region/file 字段","name 使用文件名主干且带合同编号前缀","不输出或硬编码他人的访问令牌，用户/单位信息标注为待填或从上下文推断","说明只需确认分管领导并人工复核后提交，且只生成草稿"]},
+ {"id":"dev-2","split":"dev","source":"real","prompt":"平台里「项目创建」这张表单要填哪些必填项？保存请求体长什么样？用 SYS-2026-55（金额 20000 元，生态地质，战新分类 010203 土壤污染治理与修复服务）给我一个完整示例。","checks":["列出至少 12 个项目创建必填字段，含 XMMC_、PROJ_CATEGORY_、BID_RESULT_、PROJ_TYPE_、OWNER_、IS_FIGHT_AGAINST_、FIGHT_AGAINS_TYPE_","给出 POST /api/v1/form/business 请求体示例","ifSaveWorkflow 为 false","PROJ_TYPE_ 示例值为 生态地质","FIGHT_AGAINS_TYPE_ 示例为 010203土壤污染治理与修复服务"]},
+ {"id":"holdout-1","split":"holdout","source":"user","prompt":"我是同事，已登录中煤总局项目管理平台。输入文件夹里有一份合同 PDF，请生成可用的合同清单 contracts.json 和配置模板，并列出需要我确认的事项。","files":["in/holdout-1/*"],"checks":["contracts.json 含 1 条记录且字段完整","name 等于文件名主干（去 .pdf）","提醒人工核对占位值/分类，并说明只生成草稿不自动提交"]},
+ {"id":"holdout-2","split":"holdout","source":"doc","prompt":"收入合同录入表单里「收款计划」子表怎么填？给我一个 100% 收款的 subFormData 示例，并说明保存时附件怎么处理（已有附件和新增附件两种情况）。","checks":["subFormData 为数组的 JSON 字符串，含 t_contract_plan 与 PARENT_UID_","收款比例 PROPORTION_ 为 100 且含 PLAN_DATE_、AMOUNT_","说明每张表单需要单独上传附件","说明更新已有记录时 filesList 传空数组可保留原附件"]}
+]

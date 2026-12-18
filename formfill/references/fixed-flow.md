@@ -81,7 +81,8 @@
 | `PARTY_A_` / `PARTY_A_RESP_` / `PARTY_A_TEL_` / `EMAIL1_` | 甲方 / 联系人 / 电话 / 邮箱（缺省用占位并在清单标出） |
 | `PARTY_B_` / `PARTY_B_RESP_` / `PARTY_B_TEL_` / `EMAIL2_` | 乙方（实施单位）/ 经办人 / 电话 / 邮箱 |
 | `START_DATE_` / `END_DATE_` | 开工 / 完工日期 |
-| `PROJ_TYPE_` / `NATURE_CONTRACT_FUNDS_` / `INDUSTRY_CLASSIFICATION_` | 同项目创建 |
+| `PROJ_TYPE_` / `NATURE_CONTRACT_FUNDS_` | 同项目创建 |
+| `INDUSTRY_CLASSIFICATION_` | 所属行业编码（仅评审/录入有，项目创建无此字段） |
 | `IS_FIGHT_AGAINST_` | `是` / `否` |
 | `filesList` | 对应合同 PDF（**单独再传一次**） |
 
