@@ -15,7 +15,7 @@
 
 1. **安装技能**：把 `spa-bulk-prefill/` 复制到 `~/.workbuddy/skills/`。
 2. **拿到自己的令牌**：在 Chrome 登录平台后，让 Agent 按 `references/recon-and-auth.md` 从浏览器会话取 `access_token`；或先调用一次平台登录接口。
-3. **填配置**：复制 `scripts/config.example.json`，填入平台地址、自己的 `uid / name / login_id / depart_uid / sub_company_name`，以及分管领导、申请单位、申请部门；这些值可从登录返回或组织接口查到。
+3. **生成配置（不用手工填）**：`uid / name / login_id / depart_uid / sub_company_name` 由 Agent 从登录返回自动取出；申请单位、申请部门取自表单默认值；只有「分管领导」需要人确认一下。Agent 会自动生成 `config.json`，无需同事逐项手填。
 4. **准备合同清单**：复制 `scripts/contracts.example.json`，每条合同填 `code / name / owner / amount / start / end / sector / region / fight / ftype / funding / industry / file`。`name` 直接用文件名主干（含编码）。
 5. **先试点一份**：
    ```bash
