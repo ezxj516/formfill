@@ -14,6 +14,10 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 - 如实报告每条新建记录的 ID 和每个占位值；最终核对由人负责。
 - 写请求要放慢。网关常对密集 POST 返回 HTML 404——这是等待信号，不是狂点重试的理由。
 
+## 快速路径
+
+若平台就是那套「项目/合同一体化平台」（投标授权 → 项目创建 → 合同评审 → 合同录入，直签、无审批流），直接按 `references/fixed-flow.md` 的字段映射和保存顺序执行；其余平台按下面通用流程走。
+
 ## 流程
 
 ### 1. 先读操作手册和源文档
@@ -85,5 +89,6 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 
 - `references/recon-and-auth.md` — 分块扫描、会话令牌获取、SSO 交换、请求头约定
 - `references/form-config-and-save.md` — 配置结构、请求体示例、子表、附件、流程检查
+- `references/fixed-flow.md` — 已跑通的固定流程：4 张表单字段映射、收款计划、附件、批量顺序
 - `references/case-study.md` — 脱敏的端到端案例与上述失败模式
 - `scripts/scan_spa_endpoints.py` — 下载 SPA 分块并列出 API 路径
