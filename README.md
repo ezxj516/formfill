@@ -54,12 +54,9 @@
 
 ---
 
-## 给安装的人（技术同事看这一小段就行）
+## 怎么安装
 
-1. 把 `spa-bulk-prefill/` 文件夹复制到 `~/.workbuddy/skills/`。
-2. 之后直接对 WorkBuddy 说「帮我预填这些合同」即可，技能会自动生效。
-
-更详细的原理、字段映射和脚本说明在 `spa-bulk-prefill/references/` 和 `spa-bulk-prefill/scripts/` 里。
+把本仓库地址发给你的 Agent，让它按仓库里的 `spa-bulk-prefill/` 安装技能即可。
 
 ## 许可证
 
