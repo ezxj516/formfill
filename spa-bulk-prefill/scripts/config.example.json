@@ -1,0 +1,24 @@
+{
+  "host": "http://<平台地址>",
+  "app_id": "01",
+  "company_uid": "01",
+  "access_token": "<登录后获取的 access_token>",
+  "user": {
+    "uid": "<当前用户UID>",
+    "name": "<姓名>",
+    "login_id": "<登录账号/手机号>",
+    "depart_uid": "<所属部门UID>",
+    "sub_company_name": "<实施单位名称>"
+  },
+  "auth": {
+    "supervisor_uid": "<分管领导UID>",
+    "supervisor_name": "<分管领导姓名>",
+    "apply_unit": "<申请单位>",
+    "apply_department": "<申请部门>",
+    "bid_proj_type": "专项技术服务类项目（如检测检验、环评、安评、能评、等保测评、审计服务、技术鉴定、地理信息、地质勘查）"
+  },
+  "defaults": {
+    "tax_note": "按合同约定开具发票",
+    "loci": "浙江省杭州市"
+  }
+}

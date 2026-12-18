@@ -11,9 +11,19 @@
 
 源于一次真实实践：9 份合同 × 4 类表单 = 36 条草稿，含附件上传、按文件名批量改名与逐条回读验证。
 
-## 安装
+## 给同事的使用步骤
 
-把 `spa-bulk-prefill/` 复制到你的 Agent 技能目录：
+1. **安装技能**：把 `spa-bulk-prefill/` 复制到 `~/.workbuddy/skills/`。
+2. **拿到自己的令牌**：在 Chrome 登录平台后，让 Agent 按 `references/recon-and-auth.md` 从浏览器会话取 `access_token`；或先调用一次平台登录接口。
+3. **填配置**：复制 `scripts/config.example.json`，填入平台地址、自己的 `uid/name/login_id/depart_uid/sub_company_name`、分管领导和部门；这些值可从登录返回或组织接口查到。
+4. **准备合同清单**：复制 `scripts/contracts.example.json`，每条合同填 `code/name/owner/amount/start/end/sector/region/fight/ftype/funding/industry/file`。`name` 直接用文件名主干（含编码）。
+5. **先试点**：`python3 scripts/platform_prefill.py --config config.json --contracts contracts.json --ledger ledger.json --pilot`
+6. **批量**：去掉 `--pilot`；中断后重跑会按台账跳过已完成步骤。
+7. **人工复核**：打开平台草稿逐份检查后提交。
+
+> 前提：同事账号本身要有投标授权、项目创建、收入合同评审、收入合同录入的菜单权限；直签模式不需要审批流程。
+
+## 安装（Agent 使用）
 
 ```bash
 cp -r spa-bulk-prefill ~/.workbuddy/skills/
@@ -26,9 +36,13 @@ cp -r spa-bulk-prefill ~/.workbuddy/skills/
 | 文件 | 作用 |
 |---|---|
 | `spa-bulk-prefill/SKILL.md` | 主流程、硬性边界、踩坑清单 |
+| `references/fixed-flow.md` | 已跑通的固定流程：4 张表单字段映射、收款计划、附件、批量顺序 |
 | `references/recon-and-auth.md` | JS 包扫描、会话票据提取、SSO 换令牌 |
 | `references/form-config-and-save.md` | 表单配置结构、保存请求体、子表与附件规则 |
 | `references/case-study.md` | 脱敏案例与具体报错对照 |
+| `scripts/platform_prefill.py` | 可直接运行的四表单批量预填脚本（带台账/重试） |
+| `scripts/config.example.json` | 配置模板 |
+| `scripts/contracts.example.json` | 合同清单模板 |
 | `scripts/scan_spa_endpoints.py` | 下载前端分块并列出 API 路径 |
 
 ## 安全边界
