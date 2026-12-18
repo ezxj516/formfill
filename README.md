@@ -11,17 +11,29 @@
 
 源于一次真实实践：9 份合同 × 4 类表单 = 36 条草稿，含附件上传、按文件名批量改名与逐条回读验证。
 
-## 给同事的使用步骤
+## 给同事：使用步骤
 
 1. **安装技能**：把 `spa-bulk-prefill/` 复制到 `~/.workbuddy/skills/`。
 2. **拿到自己的令牌**：在 Chrome 登录平台后，让 Agent 按 `references/recon-and-auth.md` 从浏览器会话取 `access_token`；或先调用一次平台登录接口。
-3. **填配置**：复制 `scripts/config.example.json`，填入平台地址、自己的 `uid/name/login_id/depart_uid/sub_company_name`、分管领导和部门；这些值可从登录返回或组织接口查到。
-4. **准备合同清单**：复制 `scripts/contracts.example.json`，每条合同填 `code/name/owner/amount/start/end/sector/region/fight/ftype/funding/industry/file`。`name` 直接用文件名主干（含编码）。
-5. **先试点**：`python3 scripts/platform_prefill.py --config config.json --contracts contracts.json --ledger ledger.json --pilot`
-6. **批量**：去掉 `--pilot`；中断后重跑会按台账跳过已完成步骤。
-7. **人工复核**：打开平台草稿逐份检查后提交。
+3. **填配置**：复制 `scripts/config.example.json`，填入平台地址、自己的 `uid / name / login_id / depart_uid / sub_company_name`，以及分管领导、申请单位、申请部门；这些值可从登录返回或组织接口查到。
+4. **准备合同清单**：复制 `scripts/contracts.example.json`，每条合同填 `code / name / owner / amount / start / end / sector / region / fight / ftype / funding / industry / file`。`name` 直接用文件名主干（含编码）。
+5. **先试点一份**：
+   ```bash
+   python3 scripts/platform_prefill.py --config config.json --contracts contracts.json --ledger ledger.json --pilot
+   ```
+6. **批量跑**：去掉 `--pilot`；中断后重跑会按台账跳过已完成步骤。
+7. **人工复核**：打开平台草稿逐份检查后点提交。
 
-> 前提：同事账号本身要有投标授权、项目创建、收入合同评审、收入合同录入的菜单权限；直签模式不需要审批流程。
+## 使用前提（务必先确认）
+
+- **账号权限**：同事账号本身要有「投标授权、项目创建、收入合同评审、收入合同录入」的菜单权限；直签模式不需要审批流程。
+- **令牌按人不同**：`access_token`、`uid`、`depart_uid`、`login_id` 必须填同事自己的，不能直接用别人的。
+- **单位信息按人不同**：`apply_unit`、`sub_company_name`、`depart_uid` 要换成同事所在单位的；`supervisor_uid / supervisor_name` 换成分管领导。
+- **分类字段**：`sector`（产业板块）、`fight / ftype`（战新分类）、`funding`（资金来源）、`industry`（所属行业）需按项目实际填写，战新口径参考本单位《战新计算表》，不确定的标注待办公室确认。
+- **占位值**：甲方联系人/电话/邮箱、乙方联系人/电话/邮箱在合同里缺失时脚本会用占位值（测试联系人 / 13800000000 / test@example.com），复核时必须替换为真实信息。
+- **日期**：`start` 为合同签订日期，`end` 为合同截止日期；工期天数由脚本按日期差计算。
+- **平台字段变更**：若平台调整了表单字段或选项，先对照 `references/fixed-flow.md` 和 `/api_v1/form/{formKey}/config` 核对，再改脚本里的字段映射。
+- **只写草稿**：脚本固定 `ifSaveWorkflow:false`，不会提交审批；草稿需人工在页面复核后点提交。
 
 ## 安装（Agent 使用）
 
