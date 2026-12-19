@@ -11,8 +11,8 @@
     "sub_company_name": "<实施单位名称>"
   },
   "auth": {
-    "supervisor_uid": "<分管领导UID>",
-    "supervisor_name": "<分管领导姓名>",
+    "supervisor_uid": "<被授权人甘钰文的UID，用于 AUTHORIZEDD_ID_>",
+    "supervisor_name": "<仅作参考；脚本中被授权人姓名固定为 甘钰文>",
     "apply_unit": "<申请单位>",
     "apply_department": "<申请部门>",
     "bid_proj_type": "专项技术服务类项目（如检测检验、环评、安评、能评、等保测评、审计服务、技术鉴定、地理信息、地质勘查）"
@@ -20,5 +20,44 @@
   "defaults": {
     "tax_note": "按合同约定开具发票",
     "loci": "浙江省杭州市"
+  },
+
+  "endpoints": {
+    "customer_search": "/api_v1/<客户信息搜索接口路径，需侦察确认>",
+    "finance_project_search": "/api_v1/<财务项目信息搜索接口路径，需侦察确认>"
+  },
+
+  "forms": {
+    "customer": {
+      "formKey": "<客户信息表单 formKey，需侦察确认>",
+      "table": "<客户信息表名，需侦察确认>",
+      "nameField": "CUSTOMER_NAME_",
+      "idField": "ID_",
+      "searchParam": "name",
+      "fieldMap": {
+        "CREDIT_CODE_": "credit_code",
+        "LEGAL_PERSON_": "legal_representative",
+        "REG_CAPITAL_": "registered_capital",
+        "ESTABLISH_DATE_": "establish_date",
+        "REG_ADDRESS_": "registered_address",
+        "ENTERPRISE_TYPE_": "enterprise_type",
+        "BUSINESS_STATUS_": "business_status"
+      }
+    },
+    "financialProject": {
+      "nameField": "FIN_PROJ_NAME_",
+      "codeField": "PROJ_CODE_",
+      "searchParam": "name"
+    },
+    "projectSupplement": {
+      "formKey": "<项目补录表单 formKey，需侦察确认>",
+      "table": "<项目补录表名，通常 wx_project>",
+      "nameField": "XMMC_",
+      "financeNameField": "FIN_PROJ_NAME_",
+      "financeCodeField": "FIN_PROJ_CODE_"
+    },
+    "auth": {
+      "customerIdField": "UNIT_UID_"
+    }
   }
 }
