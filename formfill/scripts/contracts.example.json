@@ -12,6 +12,15 @@
     "ftype": "010203土壤污染治理与修复服务",
     "funding": "地方财政资金",
     "industry": "8",
-    "file": "/abs/path/to/SYS-2026-55 淳安县里商乡里商单元CA2505-27-1地块土壤污染状况调查项目合同.pdf"
+    "file": "/abs/path/to/SYS-2026-55 淳安县里商乡里商单元CA2505-27-1地块土壤污染状况调查项目合同.pdf",
+    "customer_info": {
+      "credit_code": "<天眼查：统一社会信用代码>",
+      "legal_representative": "<天眼查：法定代表人>",
+      "registered_capital": "<天眼查：注册资本>",
+      "establish_date": "<天眼查：成立日期>",
+      "registered_address": "<天眼查：注册地址>",
+      "enterprise_type": "<天眼查：企业类型>",
+      "business_status": "<天眼查：经营状态>"
+    }
   }
 ]
