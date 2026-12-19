@@ -34,6 +34,10 @@ customer_info（合同对象内，由天眼查查询填入，缺省会提示占�
 """
 import argparse, datetime, json, mimetypes, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
+# 投标授权「被授权人」姓名：试行阶段所有合同统一填写该姓名。
+# 对应的 UID 从 config.auth.supervisor_uid 读取（请配置为甘钰文的 UID，保证 ID 与姓名一致）。
+AUTHORIZED_NAME = '甘钰文'
+
 # 默认字段映射：目标平台字段 -> customer_info 键。按实际表单 config 覆盖。
 DEFAULT_CUSTOMER_MAP = {
     'CREDIT_CODE_': 'credit_code',
@@ -194,7 +198,7 @@ def payloads(cfg, c, up, customer=None):
     m1 = {'IS_SELECT_': '否', 'PROJ_NAME2_': n, 'BID_METHOD_': '直签（无需投标）', 'APPLY_UNIT_': a['apply_unit'],
           'BID_PROJ_TYPE_': a['bid_proj_type'], 'APPLY_DEPARTMENT_': a['apply_department'], 'DEADLINE_DATE_': c['end'],
           'CREATE_NAME_': u['name'], 'APPLY_DATE_': c['start'], 'AUTHORIZEDD_ID_': a['supervisor_uid'],
-          'AUTHORIZEDD_ID_LABEL_': a['supervisor_name'], 'IS_OVERSEAS_PROJECTS_': '0', 'PRESETS_AMOUNT2_': amt,
+          'AUTHORIZEDD_ID_LABEL_': AUTHORIZED_NAME, 'IS_OVERSEAS_PROJECTS_': '0', 'PRESETS_AMOUNT2_': amt,
           'CURRENCY_': '人民币', 'CATEGORY_': c['sector'], 'PERFORMANCE_BOND_': '无', 'BID_BOND_': 0,
           'UNIT_NAME_': c['owner'], 'PRESETS_START_DATE_': c['start'],
           'LOCATION_SSQ_': c['region'].replace(',', '/')}
