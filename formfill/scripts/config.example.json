@@ -11,8 +11,8 @@
     "sub_company_name": "<实施单位名称>"
   },
   "auth": {
-    "supervisor_uid": "<分管领导UID>",
-    "supervisor_name": "<分管领导姓名>",
+    "supervisor_uid": "<被授权人甘钰文的UID，用于 AUTHORIZEDD_ID_>",
+    "supervisor_name": "<仅作参考；脚本中被授权人姓名固定为 甘钰文>",
     "apply_unit": "<申请单位>",
     "apply_department": "<申请部门>",
     "bid_proj_type": "专项技术服务类项目（如检测检验、环评、安评、能评、等保测评、审计服务、技术鉴定、地理信息、地质勘查）"
