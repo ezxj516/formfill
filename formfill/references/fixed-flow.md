@@ -33,7 +33,7 @@
 | `APPLY_DEPARTMENT_` | 当前部门（`current-depart-name`） |
 | `DEADLINE_DATE_` | 合同截止日期 |
 | `CREATE_NAME_` / `APPLY_DATE_` | 当前用户 / 合同签订日期 |
-| `AUTHORIZEDD_ID_` / `_LABEL_` | 分管领导 UID / 姓名 |
+| `AUTHORIZEDD_ID_` / `_LABEL_` | 被授权人：UID 取 `config.auth.supervisor_uid`（填甘钰文的 UID）；姓名固定为 `甘钰文`（脚本常量 `AUTHORIZED_NAME`），所有合同一致 |
 | `IS_OVERSEAS_PROJECTS_` | `0` |
 | `PRESETS_AMOUNT2_` | 合同金额（元） |
 | `CURRENCY_` | `人民币` |
