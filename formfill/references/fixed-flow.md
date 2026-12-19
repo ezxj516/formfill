@@ -2,17 +2,22 @@
 
 适用前提：Vue SPA，接口前缀 `/api_v1/`，表单保存走 `POST /api/v1/form/business`，支持 `ifSaveWorkflow:false` 直接存草稿。以下为 9 份合同实测跑通的固定顺序与字段映射，换一批合同时直接套用。
 
-## 顺序（直签模式，无审批流）
+## 顺序（直签模式，无审批流；试行阶段全程草稿、不提交）
 
 | 步 | 表单 | formKey | 表名 | 说明 |
 |---|---|---|---|---|
-| 1 | 投标授权 | `t_bid_commission_apply_v2` | `t_bid_commission_apply` | 投标方式=直签（无需投标），附件必传 |
+| 0a | 客户信息核对/新增 | 需侦察 | 需侦察 | 按甲方名称搜索；命中选中该甲方，未命中用天眼查资料新建**客户草稿**（不提交） |
+| 0b | 财务项目判定 | — | — | 按合同名称在财务项目信息搜索；命中则跳过投标授权，改走项目补录 |
+| 1 | 投标授权 | `t_bid_commission_apply_v2` | `t_bid_commission_apply` | 投标方式=直签（无需投标），附件必传；**财务项目命中时跳过** |
 | 2 | 投标结果登记 | `t_bid_result_v3` | `t_bid_result` | **跳过**（直签无需登记） |
-| 3 | 项目创建 | `t_project_create` | `wx_project` | 名称=文件名，板块/战新按实际填 |
+| 3 | 项目创建 | `t_project_create` | `wx_project` | 名称=文件名，板块/战新按实际填；**财务项目命中时改为项目补录** |
+| 3' | 项目补录 | 需侦察 | 通常 `wx_project` | 项目名称=财务项目名称、财务项目编号=项目编号，其余同项目创建（不提交） |
 | 4 | 收入合同评审 | `t_contract_review3` | `t_contract_review` | 附件必传，不走流程 |
 | 5 | 收入合同录入 | `t_contract1` | `t_contract` | 收款计划 100%，附件必传 |
 
-固定命名规则：**项目名称、合同名称一律等于源文件名主干**（去 `.pdf`，保留编码前缀及文件名里的后缀）。涉及的字段：投标授权 `PROJ_NAME2_`；项目创建 `XMMC_`、`BID_RESULT_`；合同评审 `MAIN_CONTRACT_NAME_`、`SUBJECT_`、`PROJ_NAME_`；合同录入再加 `CONTRACT_SUBJECT_MATTER_`。
+步骤 0a/0b/3' 的字段映射、占位项与侦察方法见 `references/customer-and-supplement.md`。
+
+固定命名规则：**未命中财务项目时**，项目名称、合同名称一律等于源文件名主干（去 `.pdf`，保留编码前缀及文件名里的后缀）。涉及的字段：投标授权 `PROJ_NAME2_`；项目创建 `XMMC_`、`BID_RESULT_`；合同评审 `MAIN_CONTRACT_NAME_`、`SUBJECT_`、`PROJ_NAME_`；合同录入再加 `CONTRACT_SUBJECT_MATTER_`。**命中财务项目时**，项目名称改用财务项目名称（见 3'）。
 
 ## 字段映射
 
@@ -81,8 +86,7 @@
 | `PARTY_A_` / `PARTY_A_RESP_` / `PARTY_A_TEL_` / `EMAIL1_` | 甲方 / 联系人 / 电话 / 邮箱（缺省用占位并在清单标出） |
 | `PARTY_B_` / `PARTY_B_RESP_` / `PARTY_B_TEL_` / `EMAIL2_` | 乙方（实施单位）/ 经办人 / 电话 / 邮箱 |
 | `START_DATE_` / `END_DATE_` | 开工 / 完工日期 |
-| `PROJ_TYPE_` / `NATURE_CONTRACT_FUNDS_` | 同项目创建 |
-| `INDUSTRY_CLASSIFICATION_` | 所属行业编码（仅评审/录入有，项目创建无此字段） |
+| `PROJ_TYPE_` / `NATURE_CONTRACT_FUNDS_` / `INDUSTRY_CLASSIFICATION_` | 同项目创建 |
 | `IS_FIGHT_AGAINST_` | `是` / `否` |
 | `filesList` | 对应合同 PDF（**单独再传一次**） |
 
@@ -133,12 +137,13 @@ POST {HOST}/api/v1/form/business?_n=1&app_id=01
 
 ## 批量执行顺序
 
-对每份合同：上传附件 → 保存授权 → 保存项目 → 保存评审 → 保存录入（录入需要重新上传附件）。每步间隔 1.5–3 秒；遇 nginx HTML 404 等 20 秒重试，最多 4 次；台账里已有 ID 的步骤跳过。
+对每份合同：客户信息核对/新增 → 财务项目判定 →（正常：上传附件 → 保存授权 → 保存项目；命中财务项目：保存项目补录）→ 保存评审 → 保存录入（评审/录入各自重新上传附件）。每步间隔 1.5-3 秒；遇 nginx HTML 404 等 20 秒重试，最多 4 次；台账里已有 ID 的步骤跳过。全部保存均为草稿 `ifSaveWorkflow:false`。
 
 ## 收尾核对
 
-1. 台账：9 份 × 4 张表单，36 个 ID 齐全。
-2. 附件：`GET /api/v1/files?parentId=<授权ID>&xtype=FILE` 每条至少 1 个文件。
-3. 项目：`GET /api/v1/business/project/getProjectById?id=<项目ID>` 名称/甲方/金额/板块正确。
-4. 人工复核清单：占位联系人电话邮箱、PDF 识别不了的甲方、暂定战新分类、按工期推算的日期、失败尝试留下的旧记录与重复草稿。
-5. 不点最终提交；由人核对后提交。
+1. 台账：每份合同按路径齐全——正常路径 客户+授权+项目+评审+录入；补录路径 客户+项目补录+评审+录入。
+2. 附件：`GET /api_v1/files?parentId=<记录ID>&xtype=FILE` 每条至少 1 个文件。
+3. 客户：新建的客户草稿 ID、天眼查未能补全的占位字段；命中已有客户并已在投标登记选中的甲方。
+4. 项目：`GET /api_v1/business/project/getProjectById?id=<项目ID>` 名称/甲方/金额/板块正确；补录记录的项目名称=财务项目名称、财务项目编号=项目编号。
+5. 人工复核清单：占位联系人电话邮箱、PDF 识别不了的甲方、暂定战新分类、按工期推算的日期、走补录跳过授权的项目、失败尝试留下的旧记录与重复草稿。
+6. 不点最终提交；由人核对后手动提交。
