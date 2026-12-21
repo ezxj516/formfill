@@ -1,5 +1,18 @@
 # 接口侦察与鉴权
 
+## 0. 最快路径：让用户手动复制登录 Cookie（跨平台通用）
+
+当 Agent 的浏览器工具不能执行 JS、读不到浏览器会话文件，或用户在 Windows/Edge 上时，**直接让用户手动复制，不要尝试地址栏 javascript、DevTools 注入或解密 Cookie 数据库**。
+
+请用户按下面做（Edge / Chrome 相同）：
+
+1. 浏览器登录平台，能看到首页。
+2. 按 `F12` 打开开发者工具 → 「应用程序 / Application」→ 左侧「存储 / Storage」→「Cookie」→ 点平台地址。
+3. 找到 `access_session@01`（或 `access_securt@01`），双击「值 / Value」全选复制（是一段 JSON）。
+4. 把复制内容发给 Agent。
+
+Agent 从 JSON 里取 `access_token` 字段即可；不需要浏览器会话文件，也不需要解密。这一步失败就停下来等用户给值，不要自创方案。
+
 ## 1. 扫描前端包
 
 ```bash
@@ -26,7 +39,7 @@ grep -ohE '"/api_v[0-9]+/[a-zA-Z0-9_/{}-]+"' app.js chunks/*.js | sort -u
 
 优先复用用户已有的浏览器登录态，而不是索要密码。
 
-**会话/Cookie 存储**：Chrome 的会话标签保存在 `~/Library/Application Support/Google/Chrome/Default/Sessions/`；`strings -a Sessions/* | grep -oE 'http://HOST[^ "]{0,160}'` 常能发现类似 `/#/login?token=AT-…` 的 OAuth 回调地址。站点 Cookie 可能在 `Default/Cookies`（SQLite，值加密）或只存在内存里；用会话文件可绕开解密。
+**会话/Cookie 存储（仅当能直接读浏览器数据时用）**：macOS Chrome 的会话标签在 `~/Library/Application Support/Google/Chrome/Default/Sessions/`；Windows Chrome 在 `%LOCALAPPDATA%\Google\Chrome\User Data\Default\Sessions\`，Edge 在 `%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Sessions\`；`strings -a Sessions/* | grep -oE 'http://HOST[^ "]{0,160}'` 常能发现类似 `/#/login?token=AT-…` 的 OAuth 回调地址。站点 Cookie 可能在 `Default/Cookies`（SQLite，值加密）或只存在内存里；用会话文件可绕开解密。
 
 **换取令牌**：SPA 登录页通常把票据 POST 到交换接口：
 

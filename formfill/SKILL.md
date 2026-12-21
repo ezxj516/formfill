@@ -81,7 +81,7 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 
 ## 失败分支
 
-- **拿不到平台地址或登录令牌**（会话不可读、无权限）：不要调任何平台接口。只产出 `config.json` / `contracts.json`（字段用 `<待填：…>`）和 `answer.md` 补齐清单。
+- **拿不到平台地址或登录令牌**（会话不可读、无权限、浏览器工具不能执行 JS）：**不要尝试地址栏 javascript、DevTools 注入或解密 Cookie 数据库**。请用户手动复制 `access_session@01` 的 Cookie 值（步骤见 `references/recon-and-auth.md` 第 0 节）；用户暂不给值时，只产出 `config.json` / `contracts.json`（字段用 `<待填：…>`）和 `answer.md` 补齐清单。
 - **上传返回空或失败**：该合同立即停止，记录原因，不要继续后续表单。
 - **保存返回非 200 或没有 id**：停止铺量，先修试点；不要用空 id 重试（会产生重复记录）。
 - **PDF 无文本层或扫描件**：标注 `待核实`，不要猜内容。
