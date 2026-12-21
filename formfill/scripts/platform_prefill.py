@@ -17,7 +17,7 @@ def make_post(cfg):
         'access_secure': '%s,0,%s' % (cfg.get('company_uid', '01'), cfg['user']['uid']),
         'Content-Type': 'application/json',
     }
-    base = cfg['host'].rstrip('/') + '/api/v1/form/business?_n=%d&app_id=%s'
+    base = cfg['host'].rstrip('/') + '/api_v1/form/business?_n=%d&app_id=%s'
 
     def post(body):
         data = json.dumps(body, ensure_ascii=False).encode()
@@ -39,7 +39,7 @@ def upload(cfg, path):
     body += ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\nContent-Type: %s\r\n\r\n' % (boundary, os.path.basename(path), ctype)).encode('utf-8')
     body += open(path, 'rb').read()
     body += ('\r\n--%s--\r\n' % boundary).encode()
-    url = cfg['host'].rstrip('/') + '/api/v1/files/temp?access_token=' + cfg['access_token']
+    url = cfg['host'].rstrip('/') + '/api_v1/files/temp?access_token=' + cfg['access_token']
     req = urllib.request.Request(url, data=body, headers={'Authorization': cfg['access_token'], 'Content-Type': 'multipart/form-data; boundary=' + boundary}, method='POST')
     try:
         r = json.loads(urllib.request.urlopen(req, timeout=60).read().decode())

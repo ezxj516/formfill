@@ -51,7 +51,7 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 1. `GET /api_v1/form/{formKey}/config` → 字段、必填标记、控件类型、字典、事件。
 2. 通过对应接口解析字典和级联选项。
 3. **照抄已有记录的格式**（`getProjectById` 这类读接口）。内部系统有的级联列存名称、有的存 ID，靠猜必错。
-4. 确定保存接口和请求体结构。常见为 `POST /api/v1/form/business`，带 `mainFormDataMap`、`subFormData`（子表数组的 JSON 字符串）、`filesList`、`ifSaveWorkflow:false`。
+4. 确定保存接口和请求体结构。常见为 `POST /api_v1/form/business`，带 `mainFormDataMap`、`subFormData`（子表数组的 JSON 字符串）、`filesList`、`ifSaveWorkflow:false`。
 
 完成标准：能说清某张表单每个必填值来自哪里、在库里的确切格式是什么。
 

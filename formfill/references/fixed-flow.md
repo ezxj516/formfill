@@ -1,6 +1,6 @@
 # 固定流程：中煤总局项目管理一体化平台（已跑通版）
 
-适用前提：Vue SPA，接口前缀 `/api_v1/`，表单保存走 `POST /api/v1/form/business`，支持 `ifSaveWorkflow:false` 直接存草稿。以下为 9 份合同实测跑通的固定顺序与字段映射，换一批合同时直接套用。
+适用前提：Vue SPA，接口前缀 `/api_v1/`，表单保存走 `POST /api_v1/form/business`，支持 `ifSaveWorkflow:false` 直接存草稿。以下为 9 份合同实测跑通的固定顺序与字段映射，换一批合同时直接套用。
 
 ## 顺序（直签模式，无审批流）
 
@@ -123,10 +123,10 @@ body = {
   "filesList": [upload_obj] if need_file else [],
   "deleteFilesList": []
 }
-POST {HOST}/api/v1/form/business?_n=1&app_id=01
+POST {HOST}/api_v1/form/business?_n=1&app_id=01
 ```
 
-- 上传：`POST {HOST}/api/v1/files/temp?access_token=…`（multipart `file`），返回对象加 `"xtype":"FILE"` 放进 `filesList`。
+- 上传：`POST {HOST}/api_v1/files/temp?access_token=…`（multipart `file`），返回对象加 `"xtype":"FILE"` 放进 `filesList`。
 - **每张要附件的表单各自上传一次**；同一文件对象不能复用。
 - **更新已有记录**：`id` 与 `businessKey` 都填记录 ID，`filesList: []` 保留原附件。
 - 响应 `status:200` 取 `data.id` 立即写入台账 JSON。
@@ -138,7 +138,7 @@ POST {HOST}/api/v1/form/business?_n=1&app_id=01
 ## 收尾核对
 
 1. 台账：9 份 × 4 张表单，36 个 ID 齐全。
-2. 附件：`GET /api/v1/files?parentId=<授权ID>&xtype=FILE` 每条至少 1 个文件。
-3. 项目：`GET /api/v1/business/project/getProjectById?id=<项目ID>` 名称/甲方/金额/板块正确。
+2. 附件：`GET /api_v1/files?parentId=<授权ID>&xtype=FILE` 每条至少 1 个文件。
+3. 项目：`GET /api_v1/business/project/getProjectById?id=<项目ID>` 名称/甲方/金额/板块正确。
 4. 人工复核清单：占位联系人电话邮箱、PDF 识别不了的甲方、暂定战新分类、按工期推算的日期、失败尝试留下的旧记录与重复草稿。
 5. 不点最终提交；由人核对后提交。

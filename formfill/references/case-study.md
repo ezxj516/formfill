@@ -5,9 +5,9 @@
 ## 跑通的做法
 
 - 令牌：从浏览器会话文件找回 SSO 票据，在 `POST /api_v1/api/loginOAuth` 换成 5 小时 JWT。
-- 表单配置：`GET /api/v1/form/{formKey}/config` 给出必填项、字典和隐藏列。
-- 写入：`POST /api/v1/form/business` + `ifSaveWorkflow:false` 为每张表单保存草稿。
-- 附件：每份 PDF 上传到 `/api/v1/files/temp`，带 `xtype:FILE` 提交。
+- 表单配置：`GET /api_v1/form/{formKey}/config` 给出必填项、字典和隐藏列。
+- 写入：`POST /api_v1/form/business` + `ifSaveWorkflow:false` 为每张表单保存草稿。
+- 附件：每份 PDF 上传到 `/api_v1/files/temp`，带 `xtype:FILE` 提交。
 - 结果：9 份合同 × 4 张表单 = 36 条草稿，全部回读校验通过。
 
 ## 遇到的失败模式

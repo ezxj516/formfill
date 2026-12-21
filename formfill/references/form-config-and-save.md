@@ -41,7 +41,7 @@ POST /api_v1/form/business
 ```
 
 - **草稿**：`ifSaveWorkflow:false`。子公司没有审批流程时，这就是「提交」路径。
-- **流程提交**：`ifSaveWorkflow:true`，并带上 `POST /api/v1/wf/execution` 返回的 `procDefId`、流程名和 `activities:[{selected:true,…}]`。仅当用户确认需要审批时才用。
+- **流程提交**：`ifSaveWorkflow:true`，并带上 `POST /api_v1/wf/execution` 返回的 `procDefId`、流程名和 `activities:[{selected:true,…}]`。仅当用户确认需要审批时才用。
 - 提交前查 `/api_v1/wf/model?formKey=…`：需 `enable=1` 且用户在 `authList` 中。模型停用或用户不在名单会抛 `SaveDataCmd` 异常，看起来像数据错误。
 
 ## 子表
