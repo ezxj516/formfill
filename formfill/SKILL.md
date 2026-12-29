@@ -51,7 +51,7 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 1. `GET /api_v1/form/{formKey}/config` → 字段、必填标记、控件类型、字典、事件。
 2. 通过对应接口解析字典和级联选项。
 3. **照抄已有记录的格式**（`getProjectById` 这类读接口）。内部系统有的级联列存名称、有的存 ID，靠猜必错。
-4. 确定保存接口和请求体结构。常见为 `POST /api_v1/form/business`，带 `mainFormDataMap`、`subFormData`（子表数组的 JSON 字符串）、`filesList`、`ifSaveWorkflow:false`。
+4. 确定保存接口和请求体结构。常见为 `POST /api_v1/form/business`，**必须带 `formId`（`config.data.id`）和 `formInfoId`（`config.data.forms[0].id`）**，以及 `mainFormDataMap`、`subFormData`（子表数组的 JSON 字符串）、`filesList`、`ifSaveWorkflow:false`；同时核对 `events` 中 `type=2`（新增编号）和 `type=5`（保存后联动）SQL 所需的占位字段。
 
 完成标准：能说清某张表单每个必填值来自哪里、在库里的确切格式是什么。
 
@@ -63,7 +63,7 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 - 更新：修改已有附件记录的字段时传 `filesList: []`，原附件会保留；把已有文件对象原样回传会抛 `SaveDataCmd` 类异常。
 - 提交/审批报错时，先查流程模型是否启用、用户是否在发起人名单里，再怀疑数据。
 
-完成标准：试点记录回读值与预期一致，包括附件列表。
+完成标准：试点记录回读值与预期一致，**每张表单的自动编号（`SN_` / `XMBH_` / `DOCUMENT_NUMBER_` / `SN1_` 等）均非空**，附件列表齐全。
 
 ### 5. 带台账地批量写入，耐心重试
 
@@ -89,6 +89,7 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 
 ## 踩坑清单
 
+- **漏传 `formId` / `formInfoId` 导致无编号且无法在页面补救**：走 `formCode` 的表单（如客户信息、投标授权）只靠 `formKey` 就能出编号，但项目创建、合同评审、合同录入等表单靠 **`type=2`（新增后）SQL 事件**出编号，后端必须凭 `formId` + `formInfoId` 触发。漏传后记录落库无编号，后续在页面编辑提交属于更新操作，`type=2` 不会再跑，只能删除重录。每次新增后务必回读编号字段并断言非空。
 - **流程走错**：同一张表单可能某子公司启用了审批、另一家没有。没有审批流时，保存模式就是正确路径。
 - **404 不代表接口不存在**：刚调通的接口在突发请求下可能返回 nginx HTML 404；等一等再重试。
 - **不同级联列格式不同**：项目板块列存 `生态地质`（名称），行政区划列却存逗号拼接的路径 ID。永远先读一条真实记录。

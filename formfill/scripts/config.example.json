@@ -8,7 +8,9 @@
     "name": "<姓名>",
     "login_id": "<登录账号/手机号>",
     "depart_uid": "<所属部门UID>",
-    "sub_company_name": "<实施单位名称>"
+    "sub_company_uid": "<实施单位UID，可选，对应登录返回 subCompany.id>",
+    "sub_company_name": "<实施单位名称>",
+    "party_b_uid": "<本方客户ID，可选；留空时脚本自动调初始化事件获取>"
   },
   "auth": {
     "supervisor_uid": "<分管领导UID>",

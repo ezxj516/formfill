@@ -6,7 +6,7 @@
 GET /api_v1/form/{formKey}/config
 ```
 
-返回的 `data.forms[0]` 含 `tableName`、`formColumns`、`queryColumns`、`events`。每个字段列带：
+返回的 `data` 含 `id`（即 **`formId`**）、`formCode`（部分表单使用），`data.forms[0]` 含 `id`（即 **`formInfoId`**）、`tableName`、`title`、`formColumns`、`queryColumns`、`events`。每个字段列带：
 
 - `columnName`、`title`、`require`（必填）、`hidden`
 - `widgetType`：`input`、`select`、`select-dic`、`select-date`、`cascade`、`open-form`、`file`、`sub-form`、`number-permil` 等
@@ -31,7 +31,11 @@ POST /api_v1/form/business
 {
   "id": "", "businessKey": "",
   "currentUserUid": "...", "currentUserName": "...", "currentUserId": "...",
-  "formKey": "t_xxx", "sqlTableName": "t_xxx",
+  "formKey": "t_xxx",
+  "formId": "<config.data.id>",
+  "formInfoId": "<config.data.forms[0].id>",
+  "sqlTableName": "t_xxx",
+  "title": "<config.data.forms[0].title>",
   "ifSaveWorkflow": false,
   "mainFormDataMap": { ...字段... },
   "subFormData": "[]",
@@ -39,6 +43,10 @@ POST /api_v1/form/business
 }
 → {"status":200,"data":{"id":"<新 id>"}}
 ```
+
+- **必须传 `formId` 与 `formInfoId`**（与前端 `getData()` 一致）：后端依据 `(formId, formInfoId)` 触发 `events` 中的 SQL 事件（`type=1` 初始化、`type=2` 新增后生成编号、`type=5` 保存后同步子表/中间列、`type=17` 流程结束事件）。**漏传这两个字段会导致 `type=2` 不执行、记录缺少自动编号，且因为 `type=2` 只在新增（`id=""`）时执行，后续在页面打开编辑重填也无法补生编号，只能删除重录**。
+- **排查 `events` 占位符**：启用 `formId`/`formInfoId` 后，保存前应核对 `config.data.forms[0].events` 中 `type=2`/`type=5` SQL 的 `{字段}` 占位符，确保所需字段（如 `PARTY_B_UID_`、`APPLY_UNIT2_`、`MAIN_CONTRACT_SORT_`、`IS_ABROAD_`）都在 `mainFormDataMap` 中提供。
+- **初始化事件（`type=1`）**：需要取当前单位自动带出的隐藏字段（如 `PARTY_B_UID_`）时，直接 `POST /api_v1/form/api/{apiId}/data`（空 JSON `{}`）。
 
 - **草稿**：`ifSaveWorkflow:false`。子公司没有审批流程时，这就是「提交」路径。
 - **流程提交**：`ifSaveWorkflow:true`，并带上 `POST /api_v1/wf/execution` 返回的 `procDefId`、流程名和 `activities:[{selected:true,…}]`。仅当用户确认需要审批时才用。
@@ -65,7 +73,8 @@ POST /api_v1/form/business
 
 ## 校验接口
 
+- 单条回读（校验编号与字段）：`POST /api_v1/form/data`，请求体 `{"formKey":…, "formId":…, "id": formInfoId, "businessKey": recId, "tableName": tableName}`
 - 附件：`GET /api_v1/files?parentId=…&xtype=FILE`
 - 项目：`GET /api_v1/business/project/getProjectById?id=…`
 - 流程列表：`GET /api_v1/wf/apply?assignee=<userUid>`
-- 列表接口（`/api_v1/form/data_list`）可能因 SQL 视图报错而与数据无关；改用单条读取回查。
+- 列表接口（`POST /api_v1/form/data_list`）需传 `formKey`、`id`（即 `formInfoId`）、`pageIndex`、`pageSize`、`searchParams:[]`、`queryParams:[]`（如表单带 `apiConfig.id` 需一并传 `apiId`）。

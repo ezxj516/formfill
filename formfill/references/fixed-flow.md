@@ -24,8 +24,10 @@
 | `PROJ_NAME2_` | 文件名 |
 | `BID_METHOD_` | `直签（无需投标）` |
 | `BID_PROJ_TYPE_` | `专项技术服务类项目（如检测检验、环评、安评、能评、等保测评、审计服务、技术鉴定、地理信息、地质勘查）` |
-| `APPLY_UNIT_` | 当前实施单位（`current-sub-company-name`） |
-| `APPLY_DEPARTMENT_` | 当前部门（`current-depart-name`） |
+| `APPLY_UNIT_` / `APPLY_UNIT2_` | 当前实施单位（`current-sub-company-name`）；**两个字段须同时传**，否则 `type=5` 事件会把 `APPLY_UNIT_` 覆写为空 |
+| `APPLY_UNIT_ID_` / `APPLY_UNIT_ID2_` | 当前实施单位 UID（`subCompany.id`，可选但建议传，与 `APPLY_UNIT2_` 配套供 `type=5` 事件使用） |
+| `APPLY_DEPARTMENT_` / `APPLY_DEPARTMENT_ID_` | 当前部门名称 / 部门 UID（`current-depart-name` / `current-depart-uid`） |
+| `SUBJECT_` | 文件名（与 `PROJ_NAME2_` 同值） |
 | `DEADLINE_DATE_` | 合同截止日期 |
 | `CREATE_NAME_` / `APPLY_DATE_` | 当前用户 / 合同签订日期 |
 | `AUTHORIZEDD_ID_` / `_LABEL_` | 分管领导 UID / 姓名 |
@@ -46,6 +48,7 @@
 | `PRINCIPAL_ID_` / `PRINCIPAL_NAME_` / `CREATE_NAME_` | 当前用户 UID / 姓名 / 姓名 |
 | `DEPART_UID_` / `SUB_COMPANY_NAME_` | 当前部门 / 实施单位 |
 | `XMMC_` / `BID_RESULT_` | 文件名 |
+| `BID_RESULT_ID_` | 第 1 步投标授权新建返回的 `ID_`（关联前序记录） |
 | `PROJ_CATEGORY_` | `技术服务项目` |
 | `PROJ_TYPE_` | 产业板块二级名称（如 `生态地质`） |
 | `COST_` | 合同金额（元） |
@@ -65,8 +68,10 @@
 
 | 字段 | 值 |
 |---|---|
+| `REVIEW_UNIT_` | 实施单位名称（`current-sub-company-name`） |
 | `MAIN_CONTRACT_SORT_` | `主合同` |
 | `MAIN_CONTRACT_NAME_` / `SUBJECT_` / `PROJ_NAME_` | 文件名 |
+| `PROJ_UID_` / `PROJ_NO_` | 第 2 步项目创建返回的 `ID_` 与回读生成的 `XMBH_` |
 | `PRICE_CONTRACT_TYPE_` | `1`（总价） |
 | `CONTRACT_AMOUNT_` / `CURRENCY_AMOUNT_` | 合同金额（元） |
 | `GUARANTEE_METHOD_` | `无` |
@@ -79,8 +84,8 @@
 | `ADDR_NAME_` | 省,市,县 |
 | `TAX_RATE_INSTRUCTIONS` | 说明文本（测试可写按合同约定开票） |
 | `PARTY_A_` / `PARTY_A_RESP_` / `PARTY_A_TEL_` / `EMAIL1_` | 甲方 / 联系人 / 电话 / 邮箱（缺省用占位并在清单标出） |
-| `PARTY_B_` / `PARTY_B_RESP_` / `PARTY_B_TEL_` / `EMAIL2_` | 乙方（实施单位）/ 经办人 / 电话 / 邮箱 |
-| `START_DATE_` / `END_DATE_` | 开工 / 完工日期 |
+| `PARTY_B_` / `PARTY_B_UID_` / `PARTY_B_RESP_` / `PARTY_B_TEL_` / `EMAIL2_` | 乙方（实施单位）/ 乙方客户 ID（由 `t_contract_review3` 的 `type=1` 初始化事件 `/api_v1/form/api/{apiId}/data` 自动查得）/ 经办人 / 电话 / 邮箱 |
+| `START_DATE_` / `END_DATE_` / `CONTRACT_SCHEDULE_` | 开工 / 完工日期 / 工期天数 `(完工-开工).days + 1` |
 | `PROJ_TYPE_` / `NATURE_CONTRACT_FUNDS_` | 同项目创建 |
 | `INDUSTRY_CLASSIFICATION_` | 所属行业编码（仅评审/录入有，项目创建无此字段） |
 | `IS_FIGHT_AGAINST_` | `是` / `否` |
@@ -92,11 +97,13 @@
 
 | 字段 | 值 |
 |---|---|
+| `PROJ_UID_` / `PROJ_NO_` / `CONTRACT_UID_` | 关联项目 `ID_`、项目编号 `XMBH_`、合同评审 `ID_` |
+| `PARTY_B_UID_` | **必填**（用于 `t_contract1` 的 `type=2` 编号 SQL 查 `t_base_customer_info.SN_` 作为 `SRHT` 单位编码；缺失会退化为 `000000000`） |
 | `EXECUTABLE_AMOUNT_` | 当年可执行金额 = 合同金额（必填） |
 | `PERFORMANCE_STATUS_` | `正常履约` |
 | `CONTRACT_SUBJECT_MATTER_` | 文件名 |
 | `SIGN_DATE_` | 合同签订日期 |
-| `CONTRACT_SCHEDULE_` | 开工至完工天数（日期差） |
+| `CONTRACT_SCHEDULE_` | 开工至完工天数 `(完工-开工).days + 1`（按平台公式含首尾） |
 | `IS_FIGHT_AGAINST__` | 注意是**双下划线**：`是` / `否` |
 | `IS_COONRDINATION_ISSUES_` | `否` |
 | `SUB_COMPANY_NAME_` / `LOCI_SOLUTIONIS_` | 实施单位 / 签订地 |
@@ -113,10 +120,20 @@
 ## 保存调用
 
 ```python
+# 先从 GET /api_v1/form/{FORM_KEY}/config 读取:
+#   formId     = cfg["data"]["id"]
+#   formInfoId = cfg["data"]["forms"][0]["id"]
+#   tableName  = cfg["data"]["forms"][0]["tableName"]
+#   title      = cfg["data"]["forms"][0]["title"]
 body = {
   "id": "", "businessKey": "",
   "currentUserUid": UID, "currentUserName": NAME, "currentUserId": LOGIN_ID,
-  "formKey": FORM_KEY, "sqlTableName": TABLE,
+  "formKey": FORM_KEY,
+  "formId": FORM_ID,          # 必填！缺省会导致 type=2（生成编号）和 type=5 事件不执行
+  "formInfoId": FORM_INFO_ID, # 必填！后端凭 (formId, formInfoId) 匹配表单 SQL 事件
+  "sqlTableName": TABLE,
+  "title": FORM_TITLE,
+  "subject": SUBJECT,
   "ifSaveWorkflow": False,
   "mainFormDataMap": m,
   "subFormData": json.dumps(sub, ensure_ascii=False),   # 主表无子表传 "[]"
@@ -126,19 +143,22 @@ body = {
 POST {HOST}/api_v1/form/business?_n=1&app_id=01
 ```
 
+> **为什么必须传 `formId` 和 `formInfoId`**：
+> 客户信息、投标授权（`t_bid_commission_apply_v2`）走顶层 `formCode` 自动编号（仅依赖 `formKey`）；而项目创建（`t_project_create` → `XMBH_`）、合同评审（`t_contract_review3` → `DOCUMENT_NUMBER_`）、合同录入（`t_contract1` → `SN1_`）**没有 `formCode`**，编号完全由后端 `events` 中 **`type=2`（新增保存后）SQL 事件**生成。漏传 `formId`/`formInfoId` 时新增不会触发 `type=2`，记录落库后无编号，此后在页面里编辑提交走的是更新路径，`type=2` 永远不会再触发，只能删掉重录。
+
 - 上传：`POST {HOST}/api_v1/files/temp?access_token=…`（multipart `file`），返回对象加 `"xtype":"FILE"` 放进 `filesList`。
-- **每张要附件的表单各自上传一次**；同一文件对象不能复用。
+- **每张要附件的表单各自上传一次**（`auth`、`review`、`contract` 三步各自独立上传）；同一文件对象不能复用。
 - **更新已有记录**：`id` 与 `businessKey` 都填记录 ID，`filesList: []` 保留原附件。
-- 响应 `status:200` 取 `data.id` 立即写入台账 JSON。
+- 响应 `status:200` 取 `data.id` 后，**立即调 `POST /api_v1/form/data` 回读对应编号字段**（`SN_` / `XMBH_` / `DOCUMENT_NUMBER_` / `SN1_`），确认非空再写入台账 JSON 并进入下一步；编号为空必须立刻中止排查。
 
 ## 批量执行顺序
 
-对每份合同：上传附件 → 保存授权 → 保存项目 → 保存评审 → 保存录入（录入需要重新上传附件）。每步间隔 1.5–3 秒；遇 nginx HTML 404 等 20 秒重试，最多 4 次；台账里已有 ID 的步骤跳过。
+对每份合同：上传附件 → 保存授权（回读 `SN_`）→ 保存项目（带 `BID_RESULT_ID_`，回读 `XMBH_`）→ 上传附件 → 保存评审（带 `PROJ_UID_` / `PROJ_NO_` / `PARTY_B_UID_`，回读 `DOCUMENT_NUMBER_`）→ 上传附件 → 保存录入（带 `PROJ_UID_` / `PROJ_NO_` / `CONTRACT_UID_` / `PARTY_B_UID_`，回读 `SN1_`）。每步间隔 1.5–3 秒；遇 nginx HTML 404 等 20 秒重试，最多 4 次；台账里已有 ID 的步骤跳过。
 
 ## 收尾核对
 
-1. 台账：9 份 × 4 张表单，36 个 ID 齐全。
-2. 附件：`GET /api_v1/files?parentId=<授权ID>&xtype=FILE` 每条至少 1 个文件。
-3. 项目：`GET /api_v1/business/project/getProjectById?id=<项目ID>` 名称/甲方/金额/板块正确。
+1. 台账：所有合同 × 4 张表单的记录 ID 与自动编号（`SN_`、`XMBH_`、`DOCUMENT_NUMBER_`、`SN1_`）全部齐全非空。
+2. 附件：`GET /api_v1/files?parentId=<记录ID>&xtype=FILE` 确认授权、评审、录入每条至少 1 个文件。
+3. 项目与编号：`POST /api_v1/form/data`（或 `GET /api_v1/business/project/getProjectById?id=<项目ID>`）确认编号、名称/甲方/金额/板块正确，且合同录入 `SN1_` 含真实单位编码而非 `000000000`。
 4. 人工复核清单：占位联系人电话邮箱、PDF 识别不了的甲方、暂定战新分类、按工期推算的日期、失败尝试留下的旧记录与重复草稿。
 5. 不点最终提交；由人核对后提交。
