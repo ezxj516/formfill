@@ -54,7 +54,7 @@
 | `COST_` | 合同金额（元） |
 | `OWNER_` | 甲方名称 |
 | `IS_ABROAD_` | `否` |
-| `INCOME_CONFIRM_METHOD_` | `时点法` |
+| `INCOME_CONFIRM_METHOD_` | `02`（字典值：`01`=时段法，`02`=时点法） |
 | `PROJECT_TYPE_` | `projectType0`（通用项目） |
 | `PLAN_START_DATE_` / `PLAN_END_DATE_` | 开工 / 竣工日期 |
 | `IS_WELFARE_PROJ_` / `IS_BUILD_PROJ_` | `否` / `否` |
@@ -71,7 +71,7 @@
 | `REVIEW_UNIT_` | 实施单位名称（`current-sub-company-name`） |
 | `MAIN_CONTRACT_SORT_` | `主合同` |
 | `MAIN_CONTRACT_NAME_` / `SUBJECT_` / `PROJ_NAME_` | 文件名 |
-| `PROJ_UID_` / `PROJ_NO_` | 第 2 步项目创建返回的 `ID_` 与回读生成的 `XMBH_` |
+| `PROJ_UID_` | **草稿阶段留空（严禁预填！）**——`project-info_ht` 选择器用 `NOT EXISTS (SELECT 1 FROM t_contract_review WHERE PROJ_UID_=a.ID_ ...)` 过滤且不区分草稿/已审，预填会导致项目提交后下游「选不到」；待人工提交项目后再在页面「选择项目」带入 |
 | `PRICE_CONTRACT_TYPE_` | `1`（总价） |
 | `CONTRACT_AMOUNT_` / `CURRENCY_AMOUNT_` | 合同金额（元） |
 | `GUARANTEE_METHOD_` | `无` |
@@ -97,7 +97,7 @@
 
 | 字段 | 值 |
 |---|---|
-| `PROJ_UID_` / `PROJ_NO_` / `CONTRACT_UID_` | 关联项目 `ID_`、项目编号 `XMBH_`、合同评审 `ID_` |
+| `PROJ_UID_` | **草稿阶段留空（严禁预填！）**——预填会同时触发两个锁：① 项目创建列表「删除」按钮条件 `[合同数]<1`（`COUNT(t_contract.PROJ_UID_)` 不区分草稿/已审）立刻失效，导致项目没法删；② 合同录入「选择项目」(`t_expenses_contract_info_wx_project`) 过滤 `NOT EXISTS (SELECT 1 FROM t_contract WHERE PROJ_UID_=RES.ID_ ...)` 导致项目选不到 |
 | `PARTY_B_UID_` | **必填**（用于 `t_contract1` 的 `type=2` 编号 SQL 查 `t_base_customer_info.SN_` 作为 `SRHT` 单位编码；缺失会退化为 `000000000`） |
 | `EXECUTABLE_AMOUNT_` | 当年可执行金额 = 合同金额（必填） |
 | `PERFORMANCE_STATUS_` | `正常履约` |
@@ -153,7 +153,18 @@ POST {HOST}/api_v1/form/business?_n=1&app_id=01
 
 ## 批量执行顺序
 
-对每份合同：上传附件 → 保存授权（回读 `SN_`）→ 保存项目（带 `BID_RESULT_ID_`，回读 `XMBH_`）→ 上传附件 → 保存评审（带 `PROJ_UID_` / `PROJ_NO_` / `PARTY_B_UID_`，回读 `DOCUMENT_NUMBER_`）→ 上传附件 → 保存录入（带 `PROJ_UID_` / `PROJ_NO_` / `CONTRACT_UID_` / `PARTY_B_UID_`，回读 `SN1_`）。每步间隔 1.5–3 秒；遇 nginx HTML 404 等 20 秒重试，最多 4 次；台账里已有 ID 的步骤跳过。
+对每份合同：上传附件 → 保存授权（回读 `SN_`）→ 保存项目（带 `BID_RESULT_ID_`，回读 `XMBH_`）→ 上传附件 → 保存评审（带 `PARTY_B_UID_`，**不预填 `PROJ_UID_`**，回读 `DOCUMENT_NUMBER_`）→ 上传附件 → 保存录入（带 `PARTY_B_UID_`，**不预填 `PROJ_UID_`**，回读 `SN1_`）。每步间隔 1.5–3 秒；遇 nginx HTML 404 等 20 秒重试，最多 4 次；台账里已有 ID 的步骤跳过。
+
+## 人工复核与提交顺序
+
+草稿落库后由人工按顺序在页面逐环节复核并点击**「提交」**（点「保存」不会把审批状态改为 `已审 / -5`，下游选择器要求上游 `PROC_STATUS_='-5'`）：
+
+1. 投标授权：复核后点「提交」→ 状态变为 `已审 / 中标`；
+2. 项目创建：复核后点「提交」→ 状态变为 `已审 / 未开工项目`（注：未提交前可删；一旦点「提交」成 `已审`，普通账号不能直接删除，需管理员先「反核销」）；
+3. 合同评审：打开草稿，点击「选择项目」选中刚提交的已审项目带入关联，再点「提交」；
+4. 合同录入：打开草稿，点击「选择合同评审 / 选择项目」带入关联，再点「提交」。
+
+> **提醒**：切勿沿用他人的 `config.json`，`user.depart_uid`、`user.sub_company_uid`、`user.sub_company_name` 必须从当前登录账号返回重新生成。
 
 ## 收尾核对
 

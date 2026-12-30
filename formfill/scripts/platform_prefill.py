@@ -183,7 +183,7 @@ def build_m3(cfg, c, auth_id=''):
         'COST_': amt,
         'OWNER_': c['owner'],
         'IS_ABROAD_': '否',
-        'INCOME_CONFIRM_METHOD_': '时点法',
+        'INCOME_CONFIRM_METHOD_': '02',
         'PROJECT_TYPE_': 'projectType0',
         'PLAN_START_DATE_': c['start'],
         'PLAN_END_DATE_': c['end'],
@@ -203,7 +203,15 @@ def build_m3(cfg, c, auth_id=''):
     return m3
 
 
-def build_m4(cfg, c, party_b_uid='', proj_id='', proj_no=''):
+def build_m4(cfg, c, party_b_uid=''):
+    """构造收入合同评审草稿。
+
+    注意：草稿阶段严禁预填 PROJ_UID_！
+    原因：合同评审的「选择项目」弹窗 (project-info_ht) 过滤条件为
+      NOT EXISTS (SELECT 1 FROM t_contract_review WHERE PROJ_UID_=a.ID_ AND PROJ_UID_!='{PROJ_UID_}' AND MAIN_CONTRACT_SORT_='主合同')
+    且不区分草稿/已审。预填 PROJ_UID_ 会导致项目在下游「选不到」。
+    评审编号 (type=2) 仅依赖 ID_ 与 MAIN_CONTRACT_SORT_，不依赖 PROJ_UID_。
+    """
     u = cfg['user']
     a = cfg['auth']
     d = cfg.get('defaults', {})
@@ -248,14 +256,21 @@ def build_m4(cfg, c, party_b_uid='', proj_id='', proj_no=''):
     }
     if party_b_uid:
         m4['PARTY_B_UID_'] = party_b_uid
-    if proj_id:
-        m4['PROJ_UID_'] = proj_id
-    if proj_no:
-        m4['PROJ_NO_'] = proj_no
     return m4
 
 
-def build_m5(cfg, c, party_b_uid='', proj_id='', proj_no='', review_id=''):
+def build_m5(cfg, c, party_b_uid=''):
+    """构造收入合同录入草稿。
+
+    注意：草稿阶段严禁预填 PROJ_UID_！
+    原因：
+      1) 项目创建列表的「删除」按钮显示条件为 [合同数]<1 (COUNT(t_contract.PROJ_UID_))，
+         且不区分合同草稿/已审；预填 PROJ_UID_ 会立刻隐藏项目的「删除」按钮。
+      2) 合同录入的「选择项目」弹窗 (t_expenses_contract_info_wx_project) 同样有
+         NOT EXISTS (SELECT 1 FROM t_contract WHERE PROJ_UID_=RES.ID_ ...) 且不区分草稿/已审，
+         预填 PROJ_UID_ 会导致项目「选不到」。
+    合同编号 (type=2) 仅依赖 ID_、MAIN_CONTRACT_SORT_ 与 PARTY_B_UID_，不依赖 PROJ_UID_。
+    """
     u = cfg['user']
     a = cfg['auth']
     d = cfg.get('defaults', {})
@@ -306,12 +321,6 @@ def build_m5(cfg, c, party_b_uid='', proj_id='', proj_no='', review_id=''):
     }
     if party_b_uid:
         m5['PARTY_B_UID_'] = party_b_uid
-    if proj_id:
-        m5['PROJ_UID_'] = proj_id
-    if proj_no:
-        m5['PROJ_NO_'] = proj_no
-    if review_id:
-        m5['CONTRACT_UID_'] = review_id
     sub = [{
         'subFormTable': 't_contract_plan',
         'subFormForeignKey': 'PARENT_UID_',
@@ -434,20 +443,9 @@ def main():
             elif step == 'proj':
                 m = build_m3(cfg, c, auth_id=rec.get('auth', ''))
             elif step == 'review':
-                m = build_m4(
-                    cfg, c,
-                    party_b_uid=party_b_uid,
-                    proj_id=rec.get('proj', ''),
-                    proj_no=rec.get('proj_no', ''),
-                )
+                m = build_m4(cfg, c, party_b_uid=party_b_uid)
             else:
-                m, sub = build_m5(
-                    cfg, c,
-                    party_b_uid=party_b_uid,
-                    proj_id=rec.get('proj', ''),
-                    proj_no=rec.get('proj_no', ''),
-                    review_id=rec.get('review', ''),
-                )
+                m, sub = build_m5(cfg, c, party_b_uid=party_b_uid)
 
             rid, r = save(fk, m, sub, files)
             if not rid:
