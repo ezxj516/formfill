@@ -65,12 +65,12 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 
 完成标准：试点记录回读值与预期一致，**每张表单的自动编号（`SN_` / `XMBH_` / `DOCUMENT_NUMBER_` / `SN1_` 等）均非空**，附件列表齐全。
 
-### 5. 带台账地批量写入，耐心重试
+### 5. 按台账批量写入与续跑
 
 遍历剩余记录；每拿到一个 ID 立刻写入 JSON 台账，保证中断后可续跑。
 
-- 两次写之间 sleep 1.5–3 秒。网关返回 HTML 404 时 sleep 20 秒再试，最多 3–4 次；不要密集循环。
-- 台账里已有 ID 的步骤直接跳过；用空 id 重跑「保存」会产生重复记录。
+- 两次写之间 sleep 1.5–3 秒。查询遇到网关 HTML 404 时可间隔 20 秒重试，最多 4 次。新增请求超时、返回 404 或缺少 ID 时禁止自动重发。
+- 固定流程按合同编码使用同一份台账。ID 和编号均齐全才能跳过。缺编号时按已有 ID 回读，未确认就停止当前合同。缺 ID 时先查重，`_pending` 未解除时禁止新增。详见 `references/fixed-flow.md`。
 - 收尾核对：统计每张表单的记录数、回读附件（`GET /api_v1/files?parentId=…&xtype=…`）、抽查项目记录。
 
 完成标准：台账显示所有记录 × 所有表单都有 ID，回读校验通过。
@@ -93,7 +93,7 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 - **草稿阶段严禁在合同评审 / 合同录入中预填 `PROJ_UID_`**（会锁死项目）：平台的 `project-info_ht`、`t_expenses_contract_info_wx_project` 选择器都用 `NOT EXISTS (... WHERE PROJ_UID_=项目ID AND MAIN_CONTRACT_SORT_='主合同')` 过滤且**不区分草稿/已审**；同时项目创建列表的「删除」按钮显示条件为 `[合同数]<1`（统计 `t_contract.PROJ_UID_` 且**同样不区分草稿/已审**）。预填 `PROJ_UID_` 会直接导致：① 项目创建列表的「删除」按钮消失；② 项目提交后在下游「选择项目」里完全选不到。正确做法是草稿留空 `PROJ_UID_`，待人工按序「提交」上游（变为 `已审`）后再在页面点选关联。
 - **复核后必须点「提交」而不是「保存」**：下游选择器要求上游记录 `PROC_STATUS_='-5'`（`已审`）；且切勿复用他人的 `config.json`（部门与实施单位须从当前登录返回重取）。
 - **流程走错**：同一张表单可能某子公司启用了审批、另一家没有。没有审批流时，保存模式就是正确路径。
-- **404 不代表接口不存在**：刚调通的接口在突发请求下可能返回 nginx HTML 404；等一等再重试。
+- **404 不代表接口不存在**：刚调通的接口在突发请求下可能返回 nginx HTML 404；仅在确认可安全重试的查询中等待后重试。
 - **不同级联列格式不同**：项目板块列存 `生态地质`（名称），行政区划列却存逗号拼接的路径 ID。永远先读一条真实记录。
 - **误写**：某些字典/条目接口的 POST 会新建记录。只用确认过的只读形态；误建的立刻删除。
 - **敏感临时文件**：跑完删除令牌和响应文件。
@@ -108,6 +108,6 @@ description: 通过已登录 SPA/老式 Web 平台自己的 REST 接口，把源
 - `references/form-config-and-save.md` — 配置结构、请求体示例、子表、附件、流程检查
 - `references/fixed-flow.md` — 已跑通的固定流程：4 张表单字段映射、收款计划、附件、批量顺序
 - `references/case-study.md` — 脱敏的端到端案例与上述失败模式
-- `scripts/platform_prefill.py` — 可直接运行的四表单批量预填脚本（`--pilot` / `--only`，自动写台账）
+- `scripts/platform_prefill.py` — 可直接运行的四表单批量预填脚本（`--pilot` / `--only` / `--reconcile-only`，自动写台账）
 - `scripts/config.example.json` / `scripts/contracts.example.json` — 配置与合同清单模板
 - `scripts/scan_spa_endpoints.py` — 下载 SPA 分块并列出 API 路径

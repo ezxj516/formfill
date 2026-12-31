@@ -2,7 +2,7 @@
 """项目/合同一体化平台批量预填脚本（直签、无审批流版）。
 
 用法:
-  python3 platform_prefill.py --config config.json --contracts contracts.json --ledger ledger.json [--only CODE] [--pilot]
+  python3 platform_prefill.py --config config.json --contracts contracts.json --ledger ledger.json [--only CODE] [--pilot] [--reconcile-only]
 
 config.json 需填: host, app_id, access_token,
   user{uid,name,login_id,depart_uid,sub_company_name[,sub_company_uid,party_b_uid]},
@@ -10,17 +10,23 @@ config.json 需填: host, app_id, access_token,
   defaults{tax_note,loci}
 contracts.json: [{code,name,owner,amount,start,end,sector,region,fight,ftype,funding,industry,file}]
 name 建议直接填文件名主干（含编码）。
+同一批次必须使用同一路径的本地台账。_pending 表示新增结果或已有候选待核实，不能自动重发。
+旧台账可先用 --reconcile-only 核对（仍请求平台，只写本地台账）。未确认时退出码为 1。
 """
 import argparse
 import datetime
+import hashlib
 import json
 import mimetypes
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 import uuid
+from contextlib import contextmanager
+from decimal import Decimal, InvalidOperation
 
 
 def make_client(cfg):
@@ -41,7 +47,7 @@ def make_client(cfg):
             try:
                 return json.loads(urllib.request.urlopen(req, timeout=30).read().decode('utf-8'))
             except urllib.error.HTTPError as e:
-                if e.code == 404:
+                if e.code == 404 and path != '/api_v1/form/business':
                     print('  gateway 404, wait 20s ...', flush=True)
                     time.sleep(20)
                     continue
@@ -72,6 +78,7 @@ def load_form_meta(req, form_keys):
             'formInfoId': f0.get('id', ''),
             'tableName': f0.get('tableName', ''),
             'title': f0.get('title') or d.get('title') or '',
+            'apiId': (f0.get('apiConfig') or {}).get('id') or (d.get('apiConfig') or {}).get('id'),
             'events': f0.get('events') or [],
         }
         time.sleep(0.3)
@@ -335,6 +342,168 @@ def build_m5(cfg, c, party_b_uid=''):
     return m5, json.dumps(sub, ensure_ascii=False)
 
 
+class Uncertain(Exception):
+    """当前合同不能安全新增或认领已有记录。"""
+
+
+def valid_id(value):
+    return ((isinstance(value, str) and bool(value.strip()))
+            or (type(value) is int and value > 0))
+
+
+def business_id(row):
+    ids = [row[k] for k in ('ID_', 'id') if k in row]
+    if not ids or not all(valid_id(v) and str(v) == str(ids[0]) for v in ids):
+        raise Uncertain('列表或详情 ID 缺失或冲突')
+    return ids[0]
+
+
+def list_rows(req, fk, fm):
+    """只接受有明确总数且能完整遍历的列表，避免把未知结构当作空列表。"""
+    if not valid_id(fm.get('formInfoId')) or not valid_id(fm.get('formId')):
+        raise Uncertain('缺少表单 ID，无法查重')
+    body = dict(formKey=fk, id=fm['formInfoId'], pageSize=100,
+                searchParams=[], queryParams=[])
+    if fm.get('apiId'):
+        body['apiId'] = fm['apiId']
+    total, seen = None, set()
+    for page in range(1, 1001):
+        r = req('POST', '/api_v1/form/data_list', dict(body, pageIndex=page))
+        if not isinstance(r, dict) or r.get('status') != 200:
+            raise Uncertain('查重请求失败')
+        data = r.get('data')
+        if 'data' in r and not isinstance(data, (dict, list)):
+            raise Uncertain('列表数据格式异常')
+        container = data if isinstance(data, dict) else r
+        rows = [container[k] for k in ('rows', 'records', 'list') if k in container]
+        if isinstance(data, list):
+            rows.append(data)
+        count = container.get('total', r.get('total'))
+        if (len(rows) != 1 or not isinstance(rows[0], list)
+                or type(count) is not int or count < 0
+                or (total is not None and total != count)
+                or ('total' in r and r['total'] != count)):
+            raise Uncertain('列表格式未知或总数变化')
+        total = count
+        if not rows[0] and len(seen) < total:
+            raise Uncertain('列表分页不完整')
+        for row in rows[0]:
+            if not isinstance(row, dict):
+                raise Uncertain('列表行格式异常')
+            rid = business_id(row)
+            if str(rid) in seen or len(seen) >= total:
+                raise Uncertain('分页重复或记录数异常')
+            seen.add(str(rid))
+            yield rid, row
+        if len(seen) == total:
+            return
+        time.sleep(0.3)
+    raise Uncertain('查重超过分页上限')
+
+
+# 全名含合同编码。用详情核对甲方、金额、起止日期及单位或上游关联。
+CONTRACT_KEYS = ('MAIN_CONTRACT_NAME_', 'PARTY_A_', 'CONTRACT_AMOUNT_', 'START_DATE_',
+                 'END_DATE_', 'MAIN_CONTRACT_SORT_', 'PARTY_B_', 'PARTY_B_UID_', 'PARTY_B_RESP_')
+MATCH_KEYS = {
+    'auth': ('PROJ_NAME2_', 'UNIT_NAME_', 'PRESETS_AMOUNT2_', 'PRESETS_START_DATE_',
+             'DEADLINE_DATE_', 'APPLY_UNIT_', 'APPLY_DEPARTMENT_ID_', 'CREATE_NAME_'),
+    'proj': ('XMMC_', 'OWNER_', 'COST_', 'PLAN_START_DATE_', 'PLAN_END_DATE_',
+             'BID_RESULT_ID_', 'PRINCIPAL_ID_'),
+    'review': CONTRACT_KEYS,
+    'contract': CONTRACT_KEYS,
+}
+
+
+def candidate(req, fk, fm, code, step, m, mark_pending):
+    name_key = MATCH_KEYS[step][0]
+    name = m[name_key].strip()
+    match = None
+    for rid, row in list_rows(req, fk, fm):
+        title = row.get(name_key)
+        if not isinstance(title, str) or not title.strip():
+            raise Uncertain('列表缺少名称字段 ' + name_key)
+        title = title.strip()
+        if title.casefold() != name.casefold() and title.split()[0] != code:
+            continue
+        # 旧台账也要记住已见的候选，后续页或详情读取失败时不能丢掉证据。
+        mark_pending()
+        if title != name:
+            raise Uncertain('同编码或近似名称，请核对')
+        if match is not None:
+            raise Uncertain('存在多个同名候选，无法唯一认领')
+        match = rid
+    return match
+
+
+def verify_candidate(step, m, data):
+    for key in MATCH_KEYS[step]:
+        expected, actual = m.get(key), data.get(key)
+        if key in ('PRESETS_AMOUNT2_', 'COST_', 'CONTRACT_AMOUNT_'):
+            try:
+                a, b = Decimal(str(expected)), Decimal(str(actual))
+                if a.is_finite() and b.is_finite() and a == b:
+                    continue
+            except InvalidOperation:
+                pass
+        elif key.endswith(('_ID_', '_UID_')):
+            if valid_id(expected) and valid_id(actual) and str(expected) == str(actual):
+                continue
+        elif (isinstance(expected, str) and isinstance(actual, str)
+              and expected.strip() and expected.strip() == actual.strip()):
+            continue
+        raise Uncertain('详情字段缺失或不匹配 ' + key)
+
+
+def intent(cfg, code, fk, step, m):
+    # 不持久化令牌或完整表单，也禁止输入变更后误认领另一条记录。
+    scope = [cfg['host'].rstrip('/'), cfg.get('app_id', '01'), cfg.get('company_uid', '01'),
+             cfg['user']['uid'], code, fk, {k: m.get(k) for k in MATCH_KEYS[step]}]
+    digest = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
+    return {'step': step, 'fingerprint': digest}
+
+
+@contextmanager
+def ledger_lock(path):
+    # 锁独立文件，替换台账时锁仍生效。进程退出时由操作系统释放。
+    with open(path + '.lock', 'a+b') as lock:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise SystemExit('无法独占台账，已停止') from exc
+        yield
+
+
+def write_ledger(path, ledger):
+    folder = os.path.dirname(os.path.abspath(path))
+    tmp = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=folder, delete=False)
+    try:
+        with tmp:
+            json.dump(ledger, tmp, ensure_ascii=False, indent=2)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, path)
+        if os.name == 'posix':
+            fd = os.open(folder, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    finally:
+        if os.path.exists(tmp.name):
+            os.unlink(tmp.name)
+
+
+def load_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--config', required=True)
@@ -342,20 +511,33 @@ def main():
     ap.add_argument('--ledger', default='ledger.json')
     ap.add_argument('--only')
     ap.add_argument('--pilot', action='store_true')
+    ap.add_argument('--reconcile-only', action='store_true', help='仅核对并修复本地台账，不新增、不上传')
     args = ap.parse_args()
+    args.ledger = os.path.realpath(args.ledger)
+    with ledger_lock(args.ledger):
+        return run(args)
 
-    cfg = json.load(open(args.config, encoding='utf-8'))
-    contracts = json.load(open(args.contracts, encoding='utf-8'))
-    ledger = json.load(open(args.ledger, encoding='utf-8')) if os.path.exists(args.ledger) else {}
+
+def run(args):
+    cfg = load_json(args.config)
+    contracts = load_json(args.contracts)
+    codes = [c['code'].strip() for c in contracts]
+    if len(set(codes)) != len(codes) or not all(codes):
+        raise SystemExit('合同编码重复或为空')
+    if any(c['code'] != c['code'].strip() or not c['name'].strip() for c in contracts):
+        raise SystemExit('合同编码首尾含空白或名称为空')
+    ledger = load_json(args.ledger) if os.path.exists(args.ledger) else {}
     req = make_client(cfg)
     u = cfg['user']
 
-    form_keys = [
-        't_bid_commission_apply_v2',
-        't_project_create',
-        't_contract_review3',
-        't_contract1',
+    steps_spec = [
+        ('auth', 't_bid_commission_apply_v2', 'SN_', 'auth_sn', True),
+        ('proj', 't_project_create', 'XMBH_', 'proj_no', False),
+        ('review', 't_contract_review3', 'DOCUMENT_NUMBER_', 'review_no', True),
+        ('contract', 't_contract1', 'SN1_', 'contract_no', True),
     ]
+
+    form_keys = [fk for _, fk, _, _, _ in steps_spec]
     form_meta = load_form_meta(req, form_keys)
     party_b_uid = resolve_party_b_uid(cfg, req, form_meta['t_contract_review3'])
     if not party_b_uid:
@@ -382,31 +564,89 @@ def main():
             'deleteFilesList': [],
         }
         r = req('POST', '/api_v1/form/business', body)
-        ok = r.get('status') == 200 and isinstance(r.get('data'), dict) and r['data'].get('id')
-        return (r['data']['id'] if ok else None), r
+        data = r.get('data') if isinstance(r, dict) and r.get('status') == 200 else None
+        if not isinstance(data, dict) or not valid_id(data.get('id')):
+            raise Uncertain('保存结果未确认，保留 _pending，续跑只查重')
+        return data['id']
 
-    def readback(form_key, rid):
-        fm = form_meta[form_key]
+    def read_detail(fk, rid):
+        fm = form_meta[fk]
         r = req('POST', '/api_v1/form/data', {
-            'formKey': form_key,
+            'formKey': fk,
             'formId': fm['formId'],
             'id': fm['formInfoId'],
             'businessKey': rid,
             'tableName': fm['tableName'],
         })
-        return r.get('data') if isinstance(r, dict) and isinstance(r.get('data'), dict) else {}
+        data = r.get('data') if isinstance(r, dict) and r.get('status') == 200 else None
+        if not isinstance(data, dict):
+            raise Uncertain('详情回读失败')
+        if any(k in data for k in ('ID_', 'id')) and str(business_id(data)) != str(rid):
+            raise Uncertain('回读 ID 不一致')
+        return data
 
-    def save_ledger():
-        with open(args.ledger, 'w', encoding='utf-8') as fp:
-            json.dump(ledger, fp, ensure_ascii=False, indent=2)
+    def has_code(value):
+        return isinstance(value, str) and bool(value.strip())
 
-    steps_spec = [
-        ('auth', 't_bid_commission_apply_v2', 'SN_', 'auth_sn', True),
-        ('proj', 't_project_create', 'XMBH_', 'proj_no', False),
-        ('review', 't_contract_review3', 'DOCUMENT_NUMBER_', 'review_no', True),
-        ('contract', 't_contract1', 'SN1_', 'contract_no', True),
-    ]
+    def checkpoint():
+        write_ledger(args.ledger, ledger)
 
+    def obtain_id(c, rec, step, fk, field, key, need_file):
+        code = c['code']
+        sub = '[]'
+        if step == 'auth':
+            m = build_m1(cfg, c)
+        elif step == 'proj':
+            m = build_m3(cfg, c, auth_id=rec['auth'])
+        elif step == 'review':
+            m = build_m4(cfg, c, party_b_uid=party_b_uid)
+        else:
+            m, sub = build_m5(cfg, c, party_b_uid=party_b_uid)
+
+        pending = intent(cfg, code, fk, step, m)
+        if '_pending' in rec and rec['_pending'] != pending:
+            raise Uncertain('待核对步骤、账户或输入已变化，请人工核对')
+        def mark_pending():
+            if '_pending' not in rec:
+                rec['_pending'] = pending
+                checkpoint()
+
+        rid = candidate(req, fk, form_meta[fk], code, step, m, mark_pending)
+        detail = None
+        if rid is not None:
+            if any(k != code and str(v.get(step)) == str(rid) for k, v in ledger.items()):
+                raise Uncertain('该 ID 已由另一合同使用')
+            detail = read_detail(fk, rid)
+            verify_candidate(step, m, detail)
+            if has_code(rec.get(key)) and rec[key] != detail.get(field):
+                raise Uncertain('台账原编号与候选记录不一致')
+            print(' ', step, 'recover', rid, flush=True)
+        else:
+            later = steps_spec[form_keys.index(fk) + 1:]
+            if ('_pending' in rec or has_code(rec.get(key)) or step in rec
+                    or any(s in rec or k in rec for s, _, _, k, _ in later)):
+                raise Uncertain('未查到可确认的旧记录，禁止重发，请稍后复查或人工核对')
+            if args.reconcile_only:
+                raise Uncertain('仅核对模式，未查到记录，未新增')
+            files = []
+            if need_file:
+                up = upload(cfg, c['file'])
+                if not up:
+                    raise Uncertain('upload failed')
+                files = [up]
+            # 落盘成功后才允许发出唯一一次新增请求。超时、断电、无 ID 都保留此状态。
+            mark_pending()
+            rid = save(fk, m, sub, files)
+
+        rec[step] = rid
+        rec.pop('_pending', None)
+        rec.pop(key, None)
+        checkpoint()
+        if detail is None:
+            time.sleep(0.6)
+        return detail
+
+    blocked = 0
     for c in contracts:
         code = c['code']
         if args.only and code != args.only:
@@ -414,59 +654,46 @@ def main():
         if args.pilot and code != contracts[0]['code']:
             continue
         rec = ledger.setdefault(code, {})
-        if all(rec.get(k) for k in ('auth', 'proj', 'review', 'contract')):
+        if '_pending' in rec:
+            pending = rec['_pending']
+            if (not isinstance(pending, dict) or pending.get('step') not in [s[0] for s in steps_spec]
+                    or valid_id(rec.get(pending['step']))):
+                print('  ERROR:', code, '台账待核对标记异常，请人工核对', flush=True)
+                blocked += 1
+                continue
+        if '_pending' not in rec and all(valid_id(rec.get(step)) and has_code(rec.get(key))
+                                         for step, _, _, key, _ in steps_spec):
             print('skip', code)
             continue
         print('===', code, c['name'], flush=True)
 
-        for step, fk, code_field, ledger_code_key, need_file in steps_spec:
-            if rec.get(step):
-                # If already saved in a prior run without cached code, read it back for downstream linkage
-                if not rec.get(ledger_code_key):
-                    rb = readback(fk, rec[step])
-                    if rb.get(code_field):
-                        rec[ledger_code_key] = rb[code_field]
-                        save_ledger()
-                continue
-
-            files = []
-            if need_file:
-                up = upload(cfg, c['file'])
-                if not up:
-                    print(' ', step, 'STOP: upload failed', flush=True)
-                    break
-                files = [up]
-
-            sub = '[]'
-            if step == 'auth':
-                m = build_m1(cfg, c)
-            elif step == 'proj':
-                m = build_m3(cfg, c, auth_id=rec.get('auth', ''))
-            elif step == 'review':
-                m = build_m4(cfg, c, party_b_uid=party_b_uid)
-            else:
-                m, sub = build_m5(cfg, c, party_b_uid=party_b_uid)
-
-            rid, r = save(fk, m, sub, files)
-            if not rid:
-                print(' ', step, 'FAILED', r.get('errorMsg', ''), flush=True)
+        for step, fk, field, key, need_file in steps_spec:
+            try:
+                detail = None
+                missing = not valid_id(rec.get(step))
+                if missing:
+                    detail = obtain_id(c, rec, step, fk, field, key, need_file)
+                elif has_code(rec.get(key)):
+                    continue
+                if detail is None:
+                    detail = read_detail(fk, rec[step])
+                if not has_code(detail.get(field)):
+                    raise Uncertain('未确认编号 ' + field)
+                rec[key] = detail[field]
+                checkpoint()
+                print(' ', step, rec[step], '%s=%s' % (field, rec[key]), flush=True)
+                if missing:
+                    time.sleep(2)
+            except Uncertain as exc:
+                print('  ERROR:', code, step, rec.get(step, ''), exc, flush=True)
+                blocked += 1
                 break
-
-            rec[step] = rid
-            time.sleep(0.6)
-            rb = readback(fk, rid)
-            gen_code = rb.get(code_field) or ''
-            if gen_code:
-                rec[ledger_code_key] = gen_code
-            save_ledger()
-
-            print(' ', step, rid, '%s=%s' % (code_field, gen_code or 'MISSING!'), flush=True)
-            if not gen_code:
-                print('  ERROR: %s 未生成编号 %s，已停止后续步骤（请核查 formId/formInfoId 与事件 SQL）' % (step, code_field), flush=True)
-                break
-            time.sleep(2)
+    if blocked:
+        print('未完成合同数:', blocked)
+        return 1
     print('done')
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
